@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: |cffFFD700Forever|r|cffFF3B3BAggro|r
+## Notes: Retail-style threat: bars and borders on nameplates, a target threat meter and aggro alerts. /aggro
+## Author: Diego Ramos Retamal
+## Version: @project-version@
+## DefaultState: enabled
+## AllowLoadGameType: camelot
+## IconTexture: Interface\Icons\Ability_Defend
+## SavedVariables: ForeverAggroDB
+## OptionalDeps: LibSharedMedia-3.0
+## AddonCompartmentFunc: ForeverAggro_OnAddonCompartmentClick
+## X-License: MIT
+
+Locales\enUS.lua
+Locales\esES.lua
+Locales\esMX.lua
+Locales\deDE.lua
+Locales\frFR.lua
+Locales\itIT.lua
+Locales\ptBR.lua
+Locales\ruRU.lua
+Locales\koKR.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
+ForeverAggro.lua
+Options.lua
