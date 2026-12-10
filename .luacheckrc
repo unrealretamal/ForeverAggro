@@ -46,6 +46,7 @@ read_globals = {
   "UnitDetailedThreatSituation",
   "UnitExists",
   "UnitGroupRolesAssigned",
+  "UnitIsDead",
   "UnitIsPlayer",
   "UnitName",
   "UnitThreatSituation",

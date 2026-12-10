@@ -26,5 +26,4 @@ jobs:
         run: find . -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
       - name: Lint with luacheck
-        continue-on-error: true
         run: luacheck .
