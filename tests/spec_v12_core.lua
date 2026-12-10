@@ -133,3 +133,18 @@ test("Edit Mode overrides lock shows overlay and saves position", function()
   local point=h.ns.Get("meterPoint")
   eq(point[1],"TOP"); eq(point[3],25); eq(point[4],-45)
 end)
+
+test("integration v1.2: UNIT_TARGET from group members does not trigger refreshes, from nameplates it does", function()
+  local h = grouped()
+  h.setThreat("player", "nameplate1", 0, 40)
+  h.refresh()
+  local calls = 0
+  local real = h.env.UnitThreatSituation
+  h.env.UnitThreatSituation = function(...) calls = calls + 1; return real(...) end
+  h.fire("UNIT_TARGET", "party1")
+  h.tick()
+  eq(calls, 0, "party target change ignored out of combat")
+  h.fire("UNIT_TARGET", "nameplate1")
+  h.tick()
+  ok(calls > 0, "nameplate target change refreshes")
+end)

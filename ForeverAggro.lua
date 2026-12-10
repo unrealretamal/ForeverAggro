@@ -1168,6 +1168,8 @@ end
 -- Events
 ---------------------------------------------------------------------------
 driver:SetScript("OnEvent", function(_, event, arg1)
+  -- every unit fires UNIT_TARGET; only a nameplate changing target can change a loose mark
+  if event == "UNIT_TARGET" and not (type(arg1) == "string" and arg1:find("^nameplate")) then return end
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
     firstRun = type(ForeverAggroDB) ~= "table"
