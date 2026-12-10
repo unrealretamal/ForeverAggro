@@ -127,7 +127,7 @@ function M:SetVertexColor(r, g, b, a) self._vertex = { r, g, b, a or 1 } end
 
 -- FontString
 function M:SetFont(font, size, flags)
-  if self._harness.W.missingFonts and self._harness.W.missingFonts[font] then return false end
+  if self._harness.W.missingFonts and self._harness.W.missingFonts[font] then self._font = nil; return false end
   self._font = { font, size, flags }
   return true
 end
