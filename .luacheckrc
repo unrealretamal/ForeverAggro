@@ -7,6 +7,21 @@ exclude_files = {
 }
 
 read_globals = {
+  -- v1.2
+  "CANCEL",
+  "CLASS_ICON_TCOORDS",
+  "CLOSE",
+  "EventRegistry",
+  "GetPartyAssignment",
+  "GetRealmName",
+  "NO",
+  "OKAY",
+  "StaticPopup_Hide",
+  "StaticPopup_Show",
+  "UNKNOWNOBJECT",
+  "UnitIsUnit",
+  "UnitThreatPercentageOfLead",
+  "YES",
   "BackdropTemplateMixin",
   "C_AddOns",
   "C_CVar",
@@ -54,6 +69,7 @@ read_globals = {
 
 globals = {
   "ForeverAggroDB",
+  "StaticPopupDialogs", -- addons add their own dialogs to it
   "SLASH_FOREVERAGGRO1",
   "SLASH_FOREVERAGGRO2",
   "SlashCmdList",
