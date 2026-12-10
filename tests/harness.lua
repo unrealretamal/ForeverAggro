@@ -576,6 +576,14 @@ function H.new(opts)
     return h
   end
 
+  -- the settings table in use: the active profile (v1.2), or the root when there are no profiles
+  function h.db()
+    local root = env.ForeverAggroDB
+    if type(root) == "table" and type(root.profiles) == "table" and h.ns.Profiles then
+      return root.profiles[h.ns.Profiles.Current()]
+    end
+    return root
+  end
   function h.slash(msg)
     env.SlashCmdList.FOREVERAGGRO(msg or "")
     h.tick()

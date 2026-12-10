@@ -5,7 +5,7 @@
 ---------------------------------------------------------------------------
 test("saved settings survive and missing keys get defaults", function()
   local h = H.new().boot({ plates = false, maxRows = 3 })
-  local db = h.env.ForeverAggroDB
+  local db = h.db()
   eq(db.plates, false, "saved plates")
   eq(db.maxRows, 3, "saved maxRows")
   eq(db.meter, true, "default meter")
@@ -459,7 +459,7 @@ test("tank: manual on/off overrides detection", function()
   h.boot()
   h.slash("tanque off")
   eq(role(h), "dps", "forced off")
-  eq(h.env.ForeverAggroDB.tank, "off", "saved")
+  eq(h.db().tank, "off", "saved")
   h.W.form = 17
   h.slash("tanque on")
   eq(role(h), "tank", "forced on")
@@ -610,8 +610,8 @@ test("meter: dragging saves the position, reload restores it, reset clears it", 
   h.meter:SetPoint("TOPLEFT", h.env.UIParent, "TOPLEFT", 50, -60)
   h.meter._scripts.OnDragStop(h.meter)
   local saved = h.env.ForeverAggroDB
-  eq(saved.meterPoint[1], "TOPLEFT", "saved point")
-  eq(saved.meterPoint[3], 50, "saved x")
+  eq(h.db().meterPoint[1], "TOPLEFT", "saved point")
+  eq(h.db().meterPoint[3], 50, "saved x")
 
   local h2 = H.new().boot(saved)
   local p, _, rp, x, y = h2.meter:GetPoint()
@@ -620,7 +620,7 @@ test("meter: dragging saves the position, reload restores it, reset clears it", 
   eq(y, -60, "restored y")
 
   h2.slash("reset")
-  eq(h2.env.ForeverAggroDB.meterPoint, nil, "cleared")
+  eq(h2.db().meterPoint, nil, "cleared")
   eq((h2.meter:GetPoint()), "CENTER", "default point")
 end)
 
@@ -636,12 +636,12 @@ end)
 test("slash: toggles flip settings and report the new state", function()
   local h = H.new().boot()
   for cmd, key in pairs({ placas = "plates", medidor = "meter", aviso = "alert", sonido = "sound", solo = "solo" }) do
-    local before = h.env.ForeverAggroDB[key]
+    local before = h.db()[key]
     h.slash(cmd)
-    eq(h.env.ForeverAggroDB[key], not before, cmd)
+    eq(h.db()[key], not before, cmd)
   end
   h.slash("PLACAS")
-  eq(h.env.ForeverAggroDB.plates, true, "case insensitive")
+  eq(h.db().plates, true, "case insensitive")
 end)
 
 test("slash: /aggro nativo applies the CVar immediately", function()
@@ -656,14 +656,14 @@ test("slash: invalid tank mode and row counts are rejected", function()
   local h = H.new().boot()
   h.chat = {}
   h.slash("tanque siempre")
-  eq(h.env.ForeverAggroDB.tank, "auto", "tank mode unchanged")
+  eq(h.db().tank, "auto", "tank mode unchanged")
   contains(h.chat, "Uso: /aggro tanque", "usage")
   for _, bad in ipairs({ "filas 0", "filas 26", "filas muchas", "filas" }) do
     h.slash(bad)
-    eq(h.env.ForeverAggroDB.maxRows, 6, bad)
+    eq(h.db().maxRows, 6, bad)
   end
   h.slash("filas 3.7")
-  eq(h.env.ForeverAggroDB.maxRows, 3, "floored")
+  eq(h.db().maxRows, 3, "floored")
 end)
 
 test("slash: unknown command prints help", function()
