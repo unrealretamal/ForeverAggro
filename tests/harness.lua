@@ -90,6 +90,8 @@ function M:SetFrameLevel(l) self._level = l end
 function M:GetFrameLevel() return self._level end
 function M:SetFrameStrata(s) self._strata = s end
 function M:SetAlpha(a) self._alpha = a end
+function M:SetScale(s) self._scale = s end
+function M:GetScale() return self._scale or 1 end
 function M:GetAlpha() return self._alpha end
 function M:SetClampedToScreen() end
 function M:SetMovable(v) self._movable = v end
@@ -322,6 +324,10 @@ function H.new(opts)
   env.UnitIsPlayer = function(u)
     local x = unit(u)
     return x and x.isPlayer or false
+  end
+  env.UnitIsDead = function(u)
+    local x = unit(u)
+    return x and x.dead or false
   end
   env.UnitCanAttack = function(_, b)
     local x = unit(b)

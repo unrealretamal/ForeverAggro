@@ -2,8 +2,11 @@
 -- WoW Forever runs Midnight's addon rules: threat numbers may arrive as secret values. Secrets can be
 -- handed to widgets (StatusBar:SetValue, FontString text) but never compared or used in arithmetic,
 -- so every branch checks issecretvalue before looking at a value.
+-- The public ns API used by Options.lua is documented in docs/ARCHITECTURE.md.
 
-local ADDON = ...
+local ADDON, ns = ...
+ns = ns or {}
+ns.locales = ns.locales or {}
 
 local DEFAULTS = {
   plates = true,
@@ -15,7 +18,17 @@ local DEFAULTS = {
   locked = true,
   tank = "auto",
   maxRows = 6,
+  locale = "auto",
+  zeroInCombat = true,
+  gradient = false,
+  border = true,
+  plate = { position = "BELOW", x = 0, y = 0, height = 5, text = "LEFT", textSize = 10 },
+  meterScale = 1,
+  meterWidth = 220,
+  soundChannel = "Master",
+  sounds = { aggro = "raidwarning", warn = "raidwarning", lost = "raidwarning", slip = "raidwarning" },
 }
+ns.DEFAULTS = DEFAULTS
 
 local DB
 local inCombat = false
@@ -38,13 +51,243 @@ local TANK_COLORS = {
   [3] = { 0.20, 0.90, 0.30 },
 }
 local SECRET_COLOR = { 0.80, 0.35, 0.95 }
+local ZERO_COLOR = DPS_COLORS[0]
 local BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+local METER_DEFAULT = { "CENTER", "CENTER", 320, -140 }
+
+---------------------------------------------------------------------------
+-- Localization
+---------------------------------------------------------------------------
+ns.LOCALES = {
+  { code = "enUS", name = "English" },
+  { code = "esES", name = "Español (España)" },
+  { code = "esMX", name = "Español (México)" },
+  { code = "deDE", name = "Deutsch" },
+  { code = "frFR", name = "Français" },
+  { code = "itIT", name = "Italiano" },
+  { code = "ptBR", name = "Português (Brasil)" },
+  { code = "ruRU", name = "Русский" },
+  { code = "koKR", name = "한국어" },
+  { code = "zhCN", name = "简体中文" },
+  { code = "zhTW", name = "繁體中文" },
+}
+local KNOWN_LOCALE = {}
+for _, l in ipairs(ns.LOCALES) do KNOWN_LOCALE[l.code] = true end
+
+local activeLocale = "enUS"
+local function lookup(code, key)
+  local t = ns.locales[code]
+  return t and t[key]
+end
+
+-- ns.L is one stable table; its contents follow the active language.
+ns.L = setmetatable({}, {
+  __index = function(_, key)
+    local v = lookup(activeLocale, key)
+    if v == nil and activeLocale == "esMX" then v = lookup("esES", key) end
+    if v == nil then v = lookup("enUS", key) end
+    return v or key
+  end,
+  __newindex = function() error("ns.L is read-only") end,
+})
+local L = ns.L
+
+local function resolveLocale(code)
+  if code == nil or code == "auto" then code = GetLocale and GetLocale() or "enUS" end
+  if not KNOWN_LOCALE[code] then code = "enUS" end
+  return code
+end
+
+local function applyLocale()
+  activeLocale = resolveLocale(DB and DB.locale)
+end
+applyLocale()
+
+function ns.ActiveLocale() return activeLocale end
 
 local function say(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cffFFD700Forever|r|cffFF3B3BAggro|r: " .. msg)
 end
 
+---------------------------------------------------------------------------
+-- Settings: defaults, validation, Get/Set
+---------------------------------------------------------------------------
+local function enum(...)
+  local set = {}
+  for i = 1, select("#", ...) do set[(select(i, ...))] = true end
+  return { kind = "enum", values = set }
+end
+local function num(min, max, int) return { kind = "number", min = min, max = max, int = int } end
+local BOOL = { kind = "bool" }
+local SOUND = { kind = "sound" }
+
+local SCHEMA = {
+  plates = BOOL, meter = BOOL, alert = BOOL, sound = BOOL, solo = BOOL, numeric = BOOL, locked = BOOL,
+  zeroInCombat = BOOL, gradient = BOOL, border = BOOL,
+  tank = enum("auto", "on", "off"),
+  maxRows = num(1, 25, true),
+  locale = { kind = "locale" },
+  ["plate.position"] = enum("BELOW", "ABOVE"),
+  ["plate.x"] = num(-50, 50),
+  ["plate.y"] = num(-50, 50),
+  ["plate.height"] = num(2, 12),
+  ["plate.text"] = enum("LEFT", "RIGHT", "INSIDE", "NONE"),
+  ["plate.textSize"] = num(7, 18),
+  meterScale = num(0.5, 2),
+  meterWidth = num(140, 400),
+  soundChannel = enum("Master", "SFX", "Dialog"),
+  ["sounds.aggro"] = SOUND, ["sounds.warn"] = SOUND, ["sounds.lost"] = SOUND, ["sounds.slip"] = SOUND,
+}
+
+local function fillDefaults(dst, src)
+  for k, v in pairs(src) do
+    if type(v) == "table" then
+      if type(dst[k]) ~= "table" then dst[k] = {} end
+      fillDefaults(dst[k], v)
+    elseif dst[k] == nil then
+      dst[k] = v
+    end
+  end
+end
+
+local function splitPath(path)
+  local head, tail = path:match("^([^.]+)%.(.+)$")
+  return head, tail
+end
+
+local function getPath(t, path)
+  local head, tail = splitPath(path)
+  if head then
+    local sub = t[head]
+    return type(sub) == "table" and sub[tail] or nil
+  end
+  return t[path]
+end
+
+local function setPath(t, path, value)
+  local head, tail = splitPath(path)
+  if head then
+    if type(t[head]) ~= "table" then t[head] = {} end
+    t[head][tail] = value
+  else
+    t[path] = value
+  end
+end
+
+function ns.Get(path)
+  if DB then return getPath(DB, path) end
+  return getPath(DEFAULTS, path)
+end
+
+local SOUND_KEYS -- filled below
+
+local function validate(path, value)
+  local rule = SCHEMA[path]
+  if not rule then return nil end
+  if rule.kind == "bool" then
+    if type(value) == "boolean" then return value end
+  elseif rule.kind == "enum" then
+    if rule.values[value] then return value end
+  elseif rule.kind == "number" then
+    local n = tonumber(value)
+    if n and n == n and n >= rule.min and n <= rule.max then
+      return rule.int and math.floor(n) or n
+    end
+  elseif rule.kind == "locale" then
+    if value == "auto" or KNOWN_LOCALE[value] then return value end
+  elseif rule.kind == "sound" then
+    if type(value) == "string" and (SOUND_KEYS[value] or value:find("^lsm:")) then return value end
+  end
+  return nil
+end
+
+---------------------------------------------------------------------------
+-- Sounds
+---------------------------------------------------------------------------
+local MEDIA = "Interface\\AddOns\\" .. (ADDON or "ForeverAggro") .. "\\Media\\"
+local SOUNDS = {
+  { key = "none", label = "SOUND_NONE" },
+  { key = "raidwarning", label = "SOUND_RAIDWARNING", kit = "RAID_WARNING" },
+  { key = "readycheck", label = "SOUND_READYCHECK", kit = "READY_CHECK" },
+  { key = "alarm", label = "SOUND_ALARM", kit = "ALARM_CLOCK_WARNING_3" },
+  { key = "bosswhisper", label = "SOUND_BOSSWHISPER", kit = "UI_RAID_BOSS_WHISPER_WARNING" },
+  { key = "uwu", label = "SOUND_UWU", file = MEDIA .. "uwu.ogg" },
+}
+SOUND_KEYS = {}
+for _, s in ipairs(SOUNDS) do SOUND_KEYS[s.key] = s end
+
+local function sharedMedia()
+  if not LibStub then return nil end
+  local ok, lsm = pcall(LibStub, "LibSharedMedia-3.0", true)
+  if ok then return lsm end
+end
+
+-- Ordered { key, label } list for dropdowns; LibSharedMedia sounds are read at call time.
+function ns.SoundOptions()
+  local out = {}
+  for _, s in ipairs(SOUNDS) do out[#out + 1] = { key = s.key, label = L[s.label] } end
+  local lsm = sharedMedia()
+  if lsm and lsm.List then
+    local ok, list = pcall(lsm.List, lsm, "sound")
+    if ok and type(list) == "table" then
+      for _, name in ipairs(list) do
+        if name ~= "None" then out[#out + 1] = { key = "lsm:" .. name, label = name .. " (SharedMedia)" } end
+      end
+    end
+  end
+  return out
+end
+
+local function channel()
+  return DB and DB.soundChannel or "Master"
+end
+
+local function playKit(kitName)
+  local id = SOUNDKIT and SOUNDKIT[kitName]
+  if not id then return false end
+  local ok = pcall(PlaySound, id, channel())
+  return ok
+end
+
+local function playFile(path)
+  if not (PlaySoundFile and path) then return false end
+  local ok, willPlay = pcall(PlaySoundFile, path, channel())
+  return ok and willPlay and true or false
+end
+
+-- Plays a sound key now; a broken or unknown sound falls back to the raid warning.
+local function playSoundKey(key)
+  if key == "none" then return false end
+  local s = SOUND_KEYS[key]
+  local played = false
+  if s and s.kit then
+    played = playKit(s.kit)
+  elseif s and s.file then
+    played = playFile(s.file)
+  elseif type(key) == "string" and key:find("^lsm:") then
+    local lsm = sharedMedia()
+    if lsm and lsm.Fetch then
+      local ok, path = pcall(lsm.Fetch, lsm, "sound", key:sub(5), true)
+      if ok then played = playFile(path) end
+    end
+  end
+  if not played and key ~= "raidwarning" then played = playKit("RAID_WARNING") end
+  return played
+end
+
+function ns.PlayAlertSound(alertKey)
+  if not DB or not DB.sound then return false end
+  return playSoundKey(DB.sounds[alertKey] or "raidwarning")
+end
+
+function ns.PreviewSound(key)
+  return playSoundKey(key or "raidwarning")
+end
+
+---------------------------------------------------------------------------
+-- Threat helpers
+---------------------------------------------------------------------------
 local function threatStatus(unit, mob)
   if not UnitThreatSituation then return nil end
   local ok, status = pcall(UnitThreatSituation, unit, mob)
@@ -70,6 +313,27 @@ end
 local function setBarValue(bar, v)
   if not issecret(v) and v == nil then v = 0 end
   if not pcall(bar.SetValue, bar, v) then bar:SetValue(0) end
+end
+
+-- Green at 0 %, yellow at 50 %, red at 100 %. Only for readable numbers.
+local function gradientColor(pct)
+  local t = math.max(0, math.min(1, pct / 100))
+  return math.min(1, 2 * t), math.min(1, 2 * (1 - t)), 0.1
+end
+ns.GradientColor = gradientColor
+
+-- An enemy you could fight; secret answers count as yes (they are only displayed).
+local function attackable(unit)
+  if not UnitExists(unit) then return false end
+  local ok, can = pcall(UnitCanAttack, "player", unit)
+  if not ok then return false end
+  if issecret(can) then return true end
+  if not can then return false end
+  if UnitIsDead then
+    local okD, dead = pcall(UnitIsDead, unit)
+    if okD and readable(dead) and dead then return false end
+  end
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -147,43 +411,49 @@ do
   alertAnim:SetScript("OnFinished", function() alert:Hide() end)
 end
 
--- Throttled per message, so "almost pulling" never swallows the "you pulled" that follows it.
+local ALERTS = {
+  aggro = { text = "ALERT_AGGRO", color = DPS_COLORS[3] },
+  warn = { text = "ALERT_WARN", color = DPS_COLORS[1] },
+  lost = { text = "ALERT_LOST", color = TANK_COLORS[0] },
+  slip = { text = "ALERT_SLIP", color = TANK_COLORS[2] },
+}
+
+-- Throttled per alert, so "almost pulling" never swallows the "you pulled" that follows it.
 local lastAlert = {}
-local function showAlert(msg, color, force)
+local function showAlert(key, force)
   if not force and not DB.alert then return end
   local now = GetTime()
-  if not force and now - (lastAlert[msg] or 0) < 2 then return end
-  lastAlert[msg] = now
-  alert.text:SetText(msg)
-  alert.text:SetTextColor(color[1], color[2], color[3])
+  if not force and now - (lastAlert[key] or 0) < 2 then return end
+  lastAlert[key] = now
+  local a = ALERTS[key]
+  alert.text:SetText(L[a.text])
+  alert.text:SetTextColor(a.color[1], a.color[2], a.color[3])
   alertAnim:Stop()
   alert:Show()
   alertAnim:Play()
-  if DB.sound and SOUNDKIT and SOUNDKIT.RAID_WARNING then
-    pcall(PlaySound, SOUNDKIT.RAID_WARNING, "Master")
-  end
+  ns.PlayAlertSound(key)
 end
 
--- prev and status are readable numbers (or nil).
+-- prev and status are readable numbers (or nil). nil = not on the threat table (mob dead, reset, new).
 local function checkTransition(prev, status)
   if status == nil or not threatMatters() then return end
   if tankCache then
     if prev and prev >= 2 and status <= 1 then
-      showAlert("¡PERDISTE AGGRO!", TANK_COLORS[0])
+      showAlert("lost")
     elseif prev == 3 and status == 2 then
-      showAlert("¡Vas a perder aggro!", TANK_COLORS[2])
+      showAlert("slip")
     end
   else
     if status >= 2 and (prev == nil or prev < 2) then
-      showAlert("¡TIENES AGGRO!", DPS_COLORS[3])
+      showAlert("aggro")
     elseif status == 1 and (prev == nil or prev < 1) then
-      showAlert("¡Cuidado, casi pillas aggro!", DPS_COLORS[1])
+      showAlert("warn")
     end
   end
 end
 
 ---------------------------------------------------------------------------
--- Nameplates: coloured border around the health bar + threat bar under it
+-- Nameplates: coloured border around the health bar + threat bar next to it
 ---------------------------------------------------------------------------
 local widgets = {} -- unit token -> widget
 local pool = setmetatable({}, { __mode = "k" }) -- nameplate -> widget
@@ -206,6 +476,31 @@ local function colorEdges(f, c, a)
   for _, e in ipairs(f.edges) do e:SetVertexColor(c[1], c[2], c[3], a or 1) end
 end
 
+-- Bar and % placement from the plate.* settings.
+local function layoutWidget(w)
+  local p = DB and DB.plate or DEFAULTS.plate
+  local x, y = p.x or 0, p.y or 0
+  w.bar:ClearAllPoints()
+  w.bar:SetHeight(p.height)
+  if p.position == "ABOVE" then
+    w.bar:SetPoint("BOTTOMLEFT", w, "TOPLEFT", x, 3 + y)
+    w.bar:SetPoint("BOTTOMRIGHT", w, "TOPRIGHT", x, 3 + y)
+  else
+    w.bar:SetPoint("TOPLEFT", w, "BOTTOMLEFT", x, -3 + y)
+    w.bar:SetPoint("TOPRIGHT", w, "BOTTOMRIGHT", x, -3 + y)
+  end
+  w.text:ClearAllPoints()
+  w.text:SetFont(FONT, p.textSize, "OUTLINE")
+  if p.text == "RIGHT" then
+    w.text:SetPoint("LEFT", w, "RIGHT", 5, 0)
+  elseif p.text == "INSIDE" then
+    w.text:SetPoint("CENTER", w.bar, "CENTER", 0, 0)
+  else
+    w.text:SetPoint("RIGHT", w, "LEFT", -5, 0)
+  end
+  w.text:SetShown(p.text ~= "NONE")
+end
+
 local function createWidget(plate)
   local w = CreateFrame("Frame", nil, plate)
   w:SetFrameLevel((plate:GetFrameLevel() or 1) + 20)
@@ -221,16 +516,12 @@ local function createWidget(plate)
   w.bar = CreateFrame("StatusBar", nil, w)
   w.bar:SetStatusBarTexture(BAR_TEXTURE)
   w.bar:SetMinMaxValues(0, 100)
-  w.bar:SetHeight(5)
-  w.bar:SetPoint("TOPLEFT", w, "BOTTOMLEFT", 0, -3)
-  w.bar:SetPoint("TOPRIGHT", w, "BOTTOMRIGHT", 0, -3)
   w.bar.bg = w.bar:CreateTexture(nil, "BACKGROUND")
   w.bar.bg:SetAllPoints()
   w.bar.bg:SetColorTexture(0, 0, 0, 0.7)
 
   w.text = w:CreateFontString(nil, "OVERLAY")
-  w.text:SetFont(FONT, 10, "OUTLINE")
-  w.text:SetPoint("RIGHT", w, "LEFT", -5, 0)
+  layoutWidget(w)
   return w
 end
 
@@ -263,6 +554,12 @@ local function hideWidget(w)
   w.last = nil
 end
 
+local function setGlow(w, show)
+  show = show and DB.border
+  w.glow:SetShown(show and true or false)
+  if not show then w.pulse:Stop() end
+end
+
 local function updatePlate(unit)
   local w = widgets[unit]
   if not w then return end
@@ -273,22 +570,37 @@ local function updatePlate(unit)
 
   if issecret(status) then
     colorEdges(w.glow, SECRET_COLOR, 0.9)
-    w.glow:Show()
+    setGlow(w, true)
     w.pulse:Stop()
     w.bar:SetStatusBarColor(SECRET_COLOR[1], SECRET_COLOR[2], SECRET_COLOR[3])
     w.text:SetTextColor(1, 1, 1)
     w.last = nil
   elseif status == nil then
-    hideWidget(w)
+    -- not on this mob's threat table: in combat that is a plain 0 %, otherwise nothing to show
+    if not (DB.zeroInCombat and inCombat and attackable(unit)) then
+      hideWidget(w)
+      return
+    end
+    setGlow(w, false)
+    w.bar:SetStatusBarColor(ZERO_COLOR[1], ZERO_COLOR[2], ZERO_COLOR[3])
+    w.text:SetTextColor(ZERO_COLOR[1], ZERO_COLOR[2], ZERO_COLOR[3])
+    w.last = nil
+    w.bar:SetValue(0)
+    w.text:SetText("0%")
+    w:Show()
     return
   else
     local c = (tankCache and TANK_COLORS or DPS_COLORS)[status] or DPS_COLORS[0]
     colorEdges(w.glow, c)
-    w.glow:SetShown(tankCache or status > 0)
-    w.bar:SetStatusBarColor(c[1], c[2], c[3])
+    setGlow(w, tankCache or status > 0)
+    if DB.gradient and readable(scaled) then
+      w.bar:SetStatusBarColor(gradientColor(scaled))
+    else
+      w.bar:SetStatusBarColor(c[1], c[2], c[3])
+    end
     w.text:SetTextColor(c[1], c[2], c[3])
     local warn = (tankCache and status < 3) or (not tankCache and status == 1)
-    if warn then
+    if warn and DB.border then
       if not w.pulse:IsPlaying() then w.pulse:Play() end
     else
       w.pulse:Stop()
@@ -311,6 +623,8 @@ local function attach(unit)
   if not w then
     w = createWidget(plate)
     pool[plate] = w
+  else
+    layoutWidget(w)
   end
   anchorWidget(w, plate)
   w.last = nil
@@ -336,8 +650,8 @@ end
 -- Target meter: group threat on the current target
 ---------------------------------------------------------------------------
 local meter = CreateFrame("Frame", "ForeverAggroMeter", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-meter:SetSize(220, 24)
-meter:SetPoint("CENTER", UIParent, "CENTER", 320, -140)
+meter:SetSize(DEFAULTS.meterWidth, 24)
+meter:SetPoint(METER_DEFAULT[1], UIParent, METER_DEFAULT[2], METER_DEFAULT[3], METER_DEFAULT[4])
 meter:SetClampedToScreen(true)
 meter:SetMovable(true)
 meter:RegisterForDrag("LeftButton")
@@ -444,10 +758,10 @@ end
 
 local function fillTest()
   local fake = {
-    { name = "Tanque", tanking = true, status = 3, pct = 100, r = 0.78, g = 0.61, b = 0.43 },
-    { name = UnitName("player") or "Tú", status = 1, pct = 94, r = 0.25, g = 0.78, b = 0.92 },
-    { name = "Pícaro", status = 0, pct = 71, r = 1.00, g = 0.96, b = 0.41 },
-    { name = "Mascota", status = 0, pct = 38, r = 0.45, g = 0.70, b = 0.45 },
+    { name = L.TEST_TANK, tanking = true, status = 3, pct = 100, r = 0.78, g = 0.61, b = 0.43 },
+    { name = UnitName("player") or L.TEST_YOU, status = 1, pct = 94, r = 0.25, g = 0.78, b = 0.92 },
+    { name = L.TEST_ROGUE, status = 0, pct = 71, r = 1.00, g = 0.96, b = 0.41 },
+    { name = L.TEST_PET, status = 0, pct = 38, r = 0.45, g = 0.70, b = 0.45 },
   }
   for i, f in ipairs(fake) do entries[i] = f end
   for i = #entries, #fake + 1, -1 do entries[i] = nil end
@@ -456,29 +770,21 @@ end
 
 local targetLast
 
-local function targetAttackable()
-  if not UnitExists("target") then return false end
-  local ok, can = pcall(UnitCanAttack, "player", "target")
-  if not ok then return false end
-  if issecret(can) then return true end
-  return can and true or false
-end
-
 local function updateMeter()
   if not DB.meter then meter:Hide() return end
 
   local n = 0
   if testMode then
     n = fillTest()
-    meter.title:SetText("Aggro: Jabalí de prueba")
-  elseif targetAttackable() and threatMatters() then
+    meter.title:SetText(L.METER_TEST_TITLE)
+  elseif UnitExists("target") and attackable("target") and threatMatters() then
     n = collect()
-    if not pcall(meter.title.SetText, meter.title, (UnitName("target"))) then meter.title:SetText("Aggro") end
+    if not pcall(meter.title.SetText, meter.title, (UnitName("target"))) then meter.title:SetText(L.METER_TITLE) end
   end
 
   if n == 0 then
     if DB.locked then meter:Hide() return end
-    meter.title:SetText("ForeverAggro: arrástrame")
+    meter.title:SetText(L.METER_DRAG)
   end
 
   local shown = math.min(n, DB.maxRows)
@@ -516,7 +822,7 @@ local function updateMeter()
 end
 
 local function updateTargetAlert()
-  if not targetAttackable() then targetLast = nil return end
+  if not (UnitExists("target") and attackable("target")) then targetLast = nil return end
   local status = threatStatus("player", "target")
   if issecret(status) then return end
   checkTransition(targetLast, status)
@@ -558,24 +864,80 @@ local function applyNative()
   if DB.numeric then pcall(set, "threatWarning", "3") end
 end
 
-local function restoreMeter()
-  local p = DB.meterPoint
-  if p then
-    meter:ClearAllPoints()
-    meter:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-  end
+local function placeMeter()
+  local p = DB.meterPoint or METER_DEFAULT
+  meter:ClearAllPoints()
+  meter:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+end
+
+local function applyMeter()
+  meter:SetScale(DB.meterScale)
+  meter:SetWidth(DB.meterWidth)
   meter:EnableMouse(not DB.locked)
 end
 
+---------------------------------------------------------------------------
+-- Public API (Options.lua, slash commands)
+---------------------------------------------------------------------------
+function ns.Apply()
+  if not DB then return end
+  applyLocale()
+  applyNative()
+  applyMeter()
+  for _, w in pairs(widgets) do layoutWidget(w) end
+  refreshTank()
+  dirty = true
+end
+
+-- Returns the stored value, or nil when the path is unknown or the value invalid.
+function ns.Set(path, value)
+  if not DB then return nil end
+  local v = validate(path, value)
+  if v == nil then return nil end
+  setPath(DB, path, v)
+  ns.Apply()
+  return v
+end
+
+function ns.ResetMeter()
+  if not DB then return end
+  DB.meterPoint = nil
+  placeMeter()
+end
+
+function ns.ToggleTest()
+  testMode = not testMode
+  if testMode then
+    showAlert("aggro", true)
+    local token = {}
+    testToken = token
+    C_Timer.After(15, function()
+      if testToken == token then testMode = false; dirty = true end
+    end)
+  end
+  dirty = true
+  return testMode
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
 driver:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
     ForeverAggroDB = ForeverAggroDB or {}
     DB = ForeverAggroDB
-    for k, v in pairs(DEFAULTS) do
-      if DB[k] == nil then DB[k] = v end
+    fillDefaults(DB, DEFAULTS)
+    -- repair values a hand-edited or older SavedVariables file may carry
+    for path in pairs(SCHEMA) do
+      if validate(path, getPath(DB, path)) == nil then setPath(DB, path, getPath(DEFAULTS, path)) end
     end
-    restoreMeter()
+    DB.dbVersion = 2
+    local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
+    ns.VERSION = (version and not version:find("@", 1, true)) and version or "dev"
+    applyLocale()
+    placeMeter()
+    applyMeter()
   elseif not DB then
     return
   elseif event == "PLAYER_LOGIN" then
@@ -596,6 +958,7 @@ driver:SetScript("OnEvent", function(_, event, arg1)
     local status = threatStatus("player", "target")
     targetLast = readable(status) and status or nil
   elseif event == "PLAYER_ENTERING_WORLD" then
+    inCombat = InCombatLockdown() and true or false
     attachAll()
   end
   dirty = true
@@ -615,7 +978,7 @@ pcall(driver.RegisterUnitEvent, driver, "UNIT_AURA", "player")
 ---------------------------------------------------------------------------
 -- /aggro
 ---------------------------------------------------------------------------
-local function onoff(v) return v and "|cff00ff00sí|r" or "|cffff4040no|r" end
+local function onoff(v) return v and ("|cff00ff00" .. L.YES .. "|r") or ("|cffff4040" .. L.NO .. "|r") end
 
 local TOGGLES = {
   placas = "plates", plates = "plates",
@@ -623,21 +986,28 @@ local TOGGLES = {
   aviso = "alert", alert = "alert",
   sonido = "sound", sound = "sound",
   solo = "solo",
-  nativo = "numeric", numeric = "numeric",
+  nativo = "numeric", numeric = "numeric", native = "numeric",
+  cero = "zeroInCombat", zero = "zeroInCombat",
+  degradado = "gradient", gradient = "gradient",
+  borde = "border", border = "border",
 }
 local LABELS = {
-  plates = "Barras en placas", meter = "Medidor del objetivo", alert = "Aviso en pantalla",
-  sound = "Sonido del aviso", solo = "Mostrar también en solitario", numeric = "% nativo de Blizzard",
+  plates = "LABEL_PLATES", meter = "LABEL_METER", alert = "LABEL_ALERT", sound = "LABEL_SOUND",
+  solo = "LABEL_SOLO", numeric = "LABEL_NUMERIC", zeroInCombat = "LABEL_ZERO",
+  gradient = "LABEL_GRADIENT", border = "LABEL_BORDER",
 }
+
+local MODE_LABEL = { auto = "MODE_AUTO", on = "MODE_ON", off = "MODE_OFF" }
+local function roleLabel() return tankCache and L.ROLE_TANK or L.ROLE_DPS end
 
 local function status()
   refreshTank()
-  say("v1.0.0  —  rol: " .. (tankCache and "|cff33e64dtanque|r" or "|cffff4040daño/sanador|r")
-    .. " (modo " .. DB.tank .. ")")
-  for _, key in ipairs({ "plates", "meter", "alert", "sound", "solo", "numeric" }) do
-    say("  " .. LABELS[key] .. ": " .. onoff(DB[key]))
+  local role = tankCache and ("|cff33e64d" .. L.ROLE_TANK .. "|r") or ("|cffff4040" .. L.ROLE_DPS .. "|r")
+  say(string.format(L.STATUS_LINE, ns.VERSION or "dev", role, L[MODE_LABEL[DB.tank]]))
+  for _, key in ipairs({ "plates", "meter", "alert", "sound", "solo", "numeric", "zeroInCombat", "gradient", "border" }) do
+    say("  " .. string.format(L.SETTING_LINE, L[LABELS[key]], onoff(DB[key])))
   end
-  say("Comandos: /aggro mover · tanque auto|on|off · placas · medidor · aviso · sonido · solo · nativo · filas N · test · reset")
+  say(L.HELP)
 end
 
 SLASH_FOREVERAGGRO1 = "/aggro"
@@ -648,45 +1018,30 @@ SlashCmdList.FOREVERAGGRO = function(msg)
     status()
   elseif TOGGLES[cmd] then
     local key = TOGGLES[cmd]
-    DB[key] = not DB[key]
-    say(LABELS[key] .. ": " .. onoff(DB[key]))
-    if key == "numeric" then applyNative() end
+    ns.Set(key, not DB[key])
+    say(string.format(L.SETTING_LINE, L[LABELS[key]], onoff(DB[key])))
+  elseif cmd == "opciones" or cmd == "options" or cmd == "config" then
+    if ns.OpenOptions then ns.OpenOptions() else say(L.MSG_NO_OPTIONS) end
   elseif cmd == "mover" or cmd == "move" or cmd == "lock" or cmd == "unlock" then
-    DB.locked = not DB.locked
-    meter:EnableMouse(not DB.locked)
-    say(DB.locked and "Medidor bloqueado." or "Medidor desbloqueado: arrástralo y vuelve a escribir /aggro mover.")
+    ns.Set("locked", not DB.locked)
+    say(DB.locked and L.MSG_LOCKED or L.MSG_UNLOCKED)
   elseif cmd == "tanque" or cmd == "tank" then
-    if rest == "on" or rest == "off" or rest == "auto" then
-      DB.tank = rest
-      refreshTank()
-      say("Modo tanque: " .. rest .. " (ahora " .. (tankCache and "tanque" or "daño/sanador") .. ")")
+    if ns.Set("tank", rest) then
+      say(string.format(L.MSG_TANK_MODE, L[MODE_LABEL[rest]], roleLabel()))
     else
-      say("Uso: /aggro tanque auto|on|off")
+      say(L.USAGE_TANK)
     end
   elseif cmd == "filas" or cmd == "rows" then
-    local n = tonumber(rest)
-    if n and n >= 1 and n <= 25 then
-      DB.maxRows = math.floor(n)
-      say("Filas del medidor: " .. DB.maxRows)
+    if ns.Set("maxRows", tonumber(rest)) then
+      say(string.format(L.MSG_ROWS, DB.maxRows))
     else
-      say("Uso: /aggro filas 1-25")
+      say(L.USAGE_ROWS)
     end
   elseif cmd == "test" or cmd == "prueba" then
-    testMode = not testMode
-    if testMode then
-      showAlert("¡TIENES AGGRO!", DPS_COLORS[3], true)
-      say("Modo prueba 15 s (o /aggro test para salir).")
-      local token = {}
-      testToken = token
-      C_Timer.After(15, function()
-        if testToken == token then testMode = false; dirty = true end
-      end)
-    end
+    if ns.ToggleTest() then say(L.MSG_TEST) end
   elseif cmd == "reset" then
-    DB.meterPoint = nil
-    meter:ClearAllPoints()
-    meter:SetPoint("CENTER", UIParent, "CENTER", 320, -140)
-    say("Posición del medidor restablecida.")
+    ns.ResetMeter()
+    say(L.MSG_RESET)
   else
     status()
   end
