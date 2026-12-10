@@ -565,7 +565,8 @@ test("meter: secret names and classes fall back safely", function()
   h.setThreat("party1", "target", 3, 100, true)
   h.refresh()
   local row = h.meterRows()[1]
-  eq(row.name:GetText(), "party1", "tank marker + secret name falls back to the token")
+  ok(H.issecret(row.name:GetText()), "the secret name is displayed as it is, never concatenated")
+  color(row.name._textColor, { 1, 0.84, 0 }, "tank shown in gold instead of the marker")
   color(row._barColor, GRAY, "secret class colour")
 end)
 

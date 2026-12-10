@@ -36,7 +36,7 @@ local testMode = false
 local testToken
 
 local issecret = _G.issecretvalue or function() return false end
-local function readable(v) return v ~= nil and not issecret(v) end
+local function readable(v) return not issecret(v) and v ~= nil end
 
 local DPS_COLORS = {
   [0] = { 0.55, 0.55, 0.55 },
@@ -273,8 +273,8 @@ end
 local function playKit(kitName)
   local id = SOUNDKIT and SOUNDKIT[kitName]
   if not id then return false end
-  local ok = pcall(PlaySound, id, channel())
-  return ok
+  local ok, willPlay = pcall(PlaySound, id, channel())
+  return ok and willPlay and true or false
 end
 
 local function playFile(path)
@@ -754,6 +754,13 @@ local function addEntry(unit, n)
   return n
 end
 
+-- only called once every value is known to be readable
+local function byThreat(a, b)
+  local at, bt = a.tanking == true, b.tanking == true
+  if at ~= bt then return at end
+  return (a.pct or 0) > (b.pct or 0)
+end
+
 local function collect()
   local n = 0
   if IsInRaid and IsInRaid() then
@@ -775,11 +782,8 @@ local function collect()
     local e = entries[i]
     if issecret(e.pct) or issecret(e.tanking) then return n end
   end
-  table.sort(entries, function(a, b)
-    local at, bt = a.tanking == true, b.tanking == true
-    if at ~= bt then return at end
-    return (a.pct or 0) > (b.pct or 0)
-  end)
+  table.sort(entries, byThreat)
+
   return n
 end
 
@@ -824,15 +828,18 @@ local function updateMeter()
     else
       r:SetStatusBarColor(e.r, e.g, e.b)
     end
+    -- the tank is gold; a secret name can only be displayed as it is, so it gets no marker
     local tanking = readable(e.tanking) and e.tanking
-    local ok = pcall(function()
-      if tanking then
-        r.name:SetText("|cffFFD700»|r " .. name)
-      else
-        r.name:SetText(name)
-      end
-    end)
-    if not ok then r.name:SetText(e.unit or "?") end
+    if tanking then r.name:SetTextColor(1, 0.84, 0) else r.name:SetTextColor(1, 1, 1) end
+    if issecret(name) then
+      r.name:SetText(name)
+    elseif name == nil then
+      r.name:SetText(e.unit or "?")
+    elseif tanking then
+      r.name:SetText("|cffFFD700»|r " .. name)
+    else
+      r.name:SetText(name)
+    end
     setBarValue(r, e.pct)
     setPct(r.pct, e.pct)
     if readable(e.status) and GetThreatStatusColor then
@@ -883,15 +890,28 @@ driver:SetScript("OnUpdate", function(_, dt)
   end
 end)
 
+-- CVars cannot change in combat; a change made there is applied when combat ends.
+local nativePending = false
 local function applyNative()
-  if InCombatLockdown() then return end
+  if InCombatLockdown() then nativePending = true return end
+  nativePending = false
   local set = (C_CVar and C_CVar.SetCVar) or SetCVar
   if not set then return end
   pcall(set, "threatShowNumeric", DB.numeric and "1" or "0")
   if DB.numeric then pcall(set, "threatWarning", "3") end
 end
 
+local POINTS = {
+  CENTER = true, TOP = true, BOTTOM = true, LEFT = true, RIGHT = true,
+  TOPLEFT = true, TOPRIGHT = true, BOTTOMLEFT = true, BOTTOMRIGHT = true,
+}
+local function validPoint(p)
+  return type(p) == "table" and POINTS[p[1]] and POINTS[p[2]]
+    and type(p[3]) == "number" and type(p[4]) == "number"
+end
+
 local function placeMeter()
+  if DB.meterPoint ~= nil and not validPoint(DB.meterPoint) then DB.meterPoint = nil end
   local p = DB.meterPoint or METER_DEFAULT
   meter:ClearAllPoints()
   meter:SetPoint(p[1], UIParent, p[2], p[3], p[4])
@@ -952,12 +972,14 @@ end
 driver:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
-    ForeverAggroDB = ForeverAggroDB or {}
+    if type(ForeverAggroDB) ~= "table" then ForeverAggroDB = {} end
     DB = ForeverAggroDB
     fillDefaults(DB, DEFAULTS)
     -- repair values a hand-edited or older SavedVariables file may carry
     for path in pairs(SCHEMA) do
-      if validate(path, getPath(DB, path)) == nil then setPath(DB, path, getPath(DEFAULTS, path)) end
+      local v = validate(path, getPath(DB, path))
+      if v == nil then v = getPath(DEFAULTS, path) end
+      setPath(DB, path, v)
     end
     DB.dbVersion = 2
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
@@ -980,6 +1002,7 @@ driver:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "PLAYER_REGEN_ENABLED" then
     inCombat = false
     targetLast = nil
+    if nativePending then applyNative() end
   elseif event == "PLAYER_TARGET_CHANGED" then
     -- a new target starts from its current state, so switching targets never fires an alert
     local status = threatStatus("player", "target")

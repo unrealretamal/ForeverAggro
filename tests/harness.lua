@@ -198,7 +198,7 @@ function H.new(opts)
     form = nil, role = "NONE", auras = {}, cvars = {},
     lockdown = false, threatError = false, unknownEvents = {},
     locale = opts.locale or "esES",
-    missingFiles = {}, libs = {}, version = "1.1.0",
+    missingFiles = {}, mutedKits = {}, libs = {}, version = "1.1.0",
   }
   h.W = W
   local env = {}
@@ -220,7 +220,12 @@ function H.new(opts)
   env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) table.insert(h.chat, msg) end }
   env.SlashCmdList = {}
   env.SOUNDKIT = { RAID_WARNING = 8959, READY_CHECK = 8960, ALARM_CLOCK_WARNING_3 = 12889, UI_RAID_BOSS_WHISPER_WARNING = 11274 }
-  env.PlaySound = function(id, channel) table.insert(h.sounds, { id, channel }) end
+  -- like the client: true when the sound will play, false when it cannot (W.mutedKits)
+  env.PlaySound = function(id, channel)
+    if W.mutedKits[id] then return false end
+    table.insert(h.sounds, { id, channel })
+    return true, #h.sounds
+  end
   env.GetTime = function() return W.time end
   env.C_Timer = {
     After = function(sec, fn) table.insert(h.timers, { at = W.time + sec, fn = fn }) end,
