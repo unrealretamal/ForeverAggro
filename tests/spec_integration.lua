@@ -66,7 +66,7 @@ end)
 test("integration: every checkbox toggles the core setting", function()
   local h = panel()
   local boxes = controls(h, "checkbox")
-  eq(#boxes, 10, "checkboxes")
+  eq(#boxes, 13, "checkboxes")
   for _, b in ipairs(boxes) do
     local s = b.data.setting
     local before = s:GetValue()
