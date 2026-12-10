@@ -43,4 +43,7 @@ Locales\koKR.lua
 Locales\zhCN.lua
 Locales\zhTW.lua
 ForeverAggro.lua
+Profiles.lua
+Diag.lua
+Wizard.lua
 Options.lua

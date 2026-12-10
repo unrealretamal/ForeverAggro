@@ -40,11 +40,12 @@ local function newObject(h, otype, name, parent)
     _mouse = false, _alpha = 1,
   }, OBJ_MT)
   if parent then table.insert(parent._children, o) end
-  if name then h.env[name] = o end
+  if name then h.env[name] = o; o._name = name end
   table.insert(h.frames, o)
   return o
 end
 H.newObject = newObject
+H.M = M -- specs may add widget methods they need: H.M.Foo = H.M.Foo or function() end
 
 function M:Show() self._shown = true end
 function M:Hide() self._shown = false end
@@ -149,6 +150,43 @@ function M:SetFormattedText(fmt, ...)
 end
 function M:SetTextColor(r, g, b) self._textColor = { r, g, b } end
 
+function M:SetTexture(t) self._texture = t; return true end
+function M:GetTexture() return self._texture end
+function M:SetTexCoord(...) self._texCoord = { ... } end
+function M:SetDesaturated(v) self._desaturated = v end
+
+-- Button / CheckButton
+function M:Click(...) local fn = self._scripts.OnClick; if fn and self._enabled ~= false then fn(self, ...) end end
+function M:Enable() self._enabled = true end
+function M:Disable() self._enabled = false end
+function M:SetEnabled(v) self._enabled = v and true or false end
+function M:IsEnabled() return self._enabled ~= false end
+function M:SetChecked(v) self._checked = v and true or false end
+function M:GetChecked() return self._checked == true end
+function M:SetNormalFontObject() end
+function M:SetHighlightFontObject() end
+function M:GetFontString() self._fs = self._fs or newObject(self._harness, "FontString", nil, self); return self._fs end
+
+-- EditBox
+function M:SetAutoFocus(v) self._autoFocus = v end
+function M:SetFocus() self._focus = true end
+function M:ClearFocus() self._focus = false end
+function M:HasFocus() return self._focus == true end
+function M:HighlightText() self._highlighted = true end
+function M:SetMultiLine(v) self._multiLine = v end
+function M:SetMaxLetters(n) self._maxLetters = n end
+function M:SetCursorPosition(n) self._cursor = n end
+
+-- generic frame helpers some UI code uses
+function M:SetToplevel() end
+function M:Raise() end
+function M:SetDontSavePosition() end
+function M:SetResizable() end
+function M:SetFrameLevelToTop() end
+function M:SetHitRectInsets() end
+function M:SetIgnoreParentAlpha(v) self._ignoreParentAlpha = v end
+function M:GetName() return self._name end
+
 -- StatusBar
 function M:SetStatusBarTexture(t) self._barTexture = t end
 function M:SetMinMaxValues(a, b) self._min, self._max = a, b end
@@ -198,7 +236,7 @@ function H.new(opts)
     form = nil, role = "NONE", auras = {}, cvars = {},
     lockdown = false, threatError = false, unknownEvents = {},
     locale = opts.locale or "esES",
-    missingFiles = {}, mutedKits = {}, libs = {}, version = "1.1.0",
+    missingFiles = {}, mutedKits = {}, libs = {}, realm = "Stitches", instance = nil, editMode = false, version = "1.1.0",
   }
   h.W = W
   local env = {}
@@ -353,7 +391,13 @@ function H.new(opts)
   end
   env.UnitDetailedThreatSituation = function(u, mob)
     local t = threatOf(u, mob)
-    if t then return t.tanking, t.status, t.scaled, t.scaled, 1000 end
+    if t then return t.tanking, t.status, t.scaled, t.raw or t.scaled, 1000 end
+  end
+  -- when tanking: your threat as a % of the next player's (100 = level, 200 = double)
+  env.UnitThreatPercentageOfLead = function(u, mob)
+    local t = threatOf(u, mob)
+    if t then return t.lead or 0 end
+    return 0
   end
   env.GetThreatStatusColor = function(status)
     h.threatColorCalls = h.threatColorCalls + 1
@@ -368,7 +412,85 @@ function H.new(opts)
     end,
   })
 
-  env.UnitGroupRolesAssigned = function() return W.role end
+  -- player role from W.role; other units from W.units[u].role
+  env.UnitGroupRolesAssigned = function(u)
+    if u == nil or u == "player" then return W.role end
+    local x = unit(u)
+    return x and x.role or "NONE"
+  end
+  env.GetPartyAssignment = function(kind, u)
+    local x = unit(u)
+    return kind == "MAINTANK" and x and x.mainTank or false
+  end
+  -- two tokens are the same unit when they map to the same W.units table;
+  -- W.secretUnitIsUnit makes every answer secret (as in instances)
+  env.UnitIsUnit = function(a, b)
+    if W.secretUnitIsUnit then return H.secret() end
+    local x, y = unit(a), unit(b)
+    return x ~= nil and x == y
+  end
+  env.GetBuildInfo = function() return "1.60.1", "71346", "Nov 1 2026", 16001 end
+  env.IsInInstance = function() return W.instance ~= nil, W.instance or "none" end
+  env.GetRealmName = function() return W.realm end
+  env.UnitFullName = function(u)
+    local x = unit(u)
+    if x then return x.name, x.realm or (u == "player" and W.realm or nil) end
+  end
+  env.CLASS_ICON_TCOORDS = {
+    WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }, ROGUE = { 0.5, 0.75, 0, 0.25 },
+    DRUID = { 0.75, 1, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 }, PRIEST = { 0.5, 0.75, 0.25, 0.5 },
+    PALADIN = { 0, 0.25, 0.5, 0.75 },
+  }
+
+  -- Edit Mode: EventRegistry callbacks, as the Forever client fires them
+  h.registry = {}
+  env.EventRegistry = {
+    RegisterCallback = function(_, event, fn, owner)
+      h.registry[event] = h.registry[event] or {}
+      table.insert(h.registry[event], { fn = fn, owner = owner })
+    end,
+    TriggerEvent = function(_, event, ...)
+      for _, cb in ipairs(h.registry[event] or {}) do cb.fn(cb.owner, ...) end
+    end,
+  }
+  env.EditModeManagerFrame = { IsEditModeActive = function() return W.editMode == true end }
+  function h.editMode(on)
+    W.editMode = on and true or false
+    env.EventRegistry:TriggerEvent(on and "EditMode.Enter" or "EditMode.Exit")
+  end
+
+  -- StaticPopup: h.popups[name] = the dialog shown last; h.popupAccept / h.popupCancel drive it
+  env.StaticPopupDialogs = {}
+  h.popups = {}
+  env.StaticPopup_Show = function(name, a1, a2, data)
+    local def = env.StaticPopupDialogs[name]
+    assert(def, "StaticPopup_Show: unknown dialog " .. tostring(name))
+    local d = newObject(h, "Frame", nil, env.UIParent)
+    d.which, d.data, d.text_arg1, d.text_arg2 = name, data, a1, a2
+    if def.hasEditBox then
+      d.editBox = newObject(h, "EditBox", nil, d)
+      d.EditBox = d.editBox
+    end
+    function d:GetEditBox() return self.editBox end
+    h.popups[name] = d
+    if def.OnShow then def.OnShow(d, data) end
+    return d
+  end
+  env.StaticPopup_Hide = function(name) if h.popups[name] then h.popups[name]._shown = false end end
+  function h.popupAccept(name, text)
+    local d = assert(h.popups[name], "popup not shown: " .. name)
+    if text ~= nil and d.editBox then d.editBox:SetText(text) end
+    local def = env.StaticPopupDialogs[name]
+    if def.OnAccept then def.OnAccept(d, d.data) end
+    d._shown = false
+  end
+  function h.popupCancel(name)
+    local d = assert(h.popups[name], "popup not shown: " .. name)
+    local def = env.StaticPopupDialogs[name]
+    if def.OnCancel then def.OnCancel(d, d.data) end
+    d._shown = false
+  end
+  env.OKAY, env.CANCEL, env.CLOSE, env.ACCEPT, env.YES, env.NO = "Okay", "Cancel", "Close", "Accept", "Yes", "No"
   env.GetShapeshiftFormID = function() return W.form end
   env.C_UnitAuras = { GetPlayerAuraBySpellName = function(name) return W.auras[name] end }
   env.C_Spell = { GetSpellName = function(id) if id == 25780 then return "Righteous Fury" end end }
@@ -459,12 +581,13 @@ function H.new(opts)
     h.tick()
   end
 
-  function h.setThreat(u, mob, status, scaled, tanking)
+  -- lead: UnitThreatPercentageOfLead value while tanking; raw: rawPercentage (defaults to scaled)
+  function h.setThreat(u, mob, status, scaled, tanking, lead, raw)
     W.threat[u] = W.threat[u] or {}
     if status == nil and scaled == nil then
       W.threat[u][mob] = nil
     else
-      W.threat[u][mob] = { status = status, scaled = scaled, tanking = tanking }
+      W.threat[u][mob] = { status = status, scaled = scaled, tanking = tanking, lead = lead, raw = raw }
     end
   end
 

@@ -27,10 +27,16 @@ local DEFAULTS = {
   meterWidth = 220,
   soundChannel = "Master",
   sounds = { aggro = "raidwarning", warn = "raidwarning", lost = "raidwarning", slip = "raidwarning" },
+  -- v1.2
+  lead = true,          -- tank lead bar on nameplates
+  loose = true,         -- mark enemies attacking a non-tank group member
+  meterShow = "always", -- "always" (with a hostile target) or "combat"
+  classIcons = true,    -- class icons in meter rows
 }
 ns.DEFAULTS = DEFAULTS
 
 local DB
+local firstRun = false -- no SavedVariables existed at ADDON_LOADED
 local inCombat = false
 local testMode = false
 local testToken
@@ -165,6 +171,8 @@ local SCHEMA = {
   meterWidth = num(140, 400),
   soundChannel = enum("Master", "SFX", "Dialog"),
   ["sounds.aggro"] = SOUND, ["sounds.warn"] = SOUND, ["sounds.lost"] = SOUND, ["sounds.slip"] = SOUND,
+  lead = BOOL, loose = BOOL, classIcons = BOOL,
+  meterShow = enum("always", "combat"),
 }
 
 local function fillDefaults(dst, src)
@@ -972,6 +980,7 @@ end
 driver:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
+    firstRun = type(ForeverAggroDB) ~= "table"
     if type(ForeverAggroDB) ~= "table" then ForeverAggroDB = {} end
     DB = ForeverAggroDB
     fillDefaults(DB, DEFAULTS)
@@ -1060,6 +1069,24 @@ local function status()
   say(L.HELP)
 end
 
+-- Other files add subcommands with ns.RegisterSlash({ "word", "palabra" }, function(rest) ... end).
+local slashExtensions = {}
+function ns.RegisterSlash(words, fn)
+  for _, w in ipairs(words) do slashExtensions[w:lower()] = fn end
+end
+
+-- True when this session started without any saved settings (a new install).
+function ns.IsFirstRun() return firstRun end
+function ns.IsWizardDone() return DB ~= nil and DB.wizardDone == true end
+function ns.MarkWizardDone() if DB then DB.wizardDone = true end end
+
+-- Read-only snapshot for /aggro diag.
+function ns.DebugInfo()
+  local plates = 0
+  for _ in pairs(widgets) do plates = plates + 1 end
+  return { plates = plates, tank = tankCache, inCombat = inCombat, locale = activeLocale, testMode = testMode }
+end
+
 SLASH_FOREVERAGGRO1 = "/aggro"
 SLASH_FOREVERAGGRO2 = "/faggro"
 SlashCmdList.FOREVERAGGRO = function(msg)
@@ -1089,6 +1116,8 @@ SlashCmdList.FOREVERAGGRO = function(msg)
     end
   elseif cmd == "test" or cmd == "prueba" then
     if ns.ToggleTest() then say(L.MSG_TEST) end
+  elseif slashExtensions[cmd] then
+    slashExtensions[cmd](rest)
   elseif cmd == "reset" then
     ns.ResetMeter()
     say(L.MSG_RESET)
