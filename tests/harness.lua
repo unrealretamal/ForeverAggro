@@ -126,7 +126,11 @@ function M:SetColorTexture(r, g, b, a) self._color = { r, g, b, a } end
 function M:SetVertexColor(r, g, b, a) self._vertex = { r, g, b, a or 1 } end
 
 -- FontString
-function M:SetFont(font, size, flags) self._font = { font, size, flags } end
+function M:SetFont(font, size, flags)
+  if self._harness.W.missingFonts and self._harness.W.missingFonts[font] then return false end
+  self._font = { font, size, flags }
+  return true
+end
 function M:GetFont() return unpack(self._font or {}) end
 function M:SetJustifyH() end
 function M:SetText(t)

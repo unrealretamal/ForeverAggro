@@ -99,8 +99,35 @@ local function resolveLocale(code)
   return code
 end
 
+-- The default font only covers Latin; a language picked in the options that differs from the
+-- client's needs the game font for its alphabet. Every FontString goes through setFont.
+local LOCALE_FONTS = {
+  koKR = "Fonts\\2002.TTF",
+  zhCN = "Fonts\\ARKai_T.ttf",
+  zhTW = "Fonts\\blei00d.TTF",
+  ruRU = "Fonts\\FRIZQT___CYR.TTF",
+}
+local fontStrings = setmetatable({}, { __mode = "k" })
+
+local function currentFont()
+  local client = GetLocale and GetLocale()
+  if activeLocale ~= client and LOCALE_FONTS[activeLocale] then return LOCALE_FONTS[activeLocale] end
+  return FONT
+end
+
+local function setFont(fs, size, flags)
+  fontStrings[fs] = { size, flags }
+  local font = currentFont()
+  if fs:SetFont(font, size, flags) == false and font ~= FONT then fs:SetFont(FONT, size, flags) end
+end
+
+local function refreshFonts()
+  for fs, f in pairs(fontStrings) do setFont(fs, f[1], f[2]) end
+end
+
 local function applyLocale()
   activeLocale = resolveLocale(DB and DB.locale)
+  refreshFonts()
 end
 applyLocale()
 
@@ -397,7 +424,7 @@ alert:SetPoint("CENTER", UIParent, "CENTER", 0, 210)
 alert:SetFrameStrata("HIGH")
 alert:Hide()
 alert.text = alert:CreateFontString(nil, "OVERLAY")
-alert.text:SetFont(FONT, 30, "THICKOUTLINE")
+setFont(alert.text, 30, "THICKOUTLINE")
 alert.text:SetPoint("CENTER")
 
 local alertAnim = alert:CreateAnimationGroup()
@@ -490,7 +517,7 @@ local function layoutWidget(w)
     w.bar:SetPoint("TOPRIGHT", w, "BOTTOMRIGHT", x, -3 + y)
   end
   w.text:ClearAllPoints()
-  w.text:SetFont(FONT, p.textSize, "OUTLINE")
+  setFont(w.text, p.textSize, "OUTLINE")
   if p.text == "RIGHT" then
     w.text:SetPoint("LEFT", w, "RIGHT", 5, 0)
   elseif p.text == "INSIDE" then
@@ -663,7 +690,7 @@ if meter.SetBackdrop then
 end
 
 meter.title = meter:CreateFontString(nil, "OVERLAY")
-meter.title:SetFont(FONT, 11, "OUTLINE")
+setFont(meter.title, 11, "OUTLINE")
 meter.title:SetPoint("TOPLEFT", 6, -5)
 meter.title:SetPoint("TOPRIGHT", -6, -5)
 meter.title:SetJustifyH("LEFT")
@@ -692,12 +719,12 @@ local function getRow(i)
   r.bg:SetAllPoints()
   r.bg:SetColorTexture(0.15, 0.15, 0.15, 0.8)
   r.name = r:CreateFontString(nil, "OVERLAY")
-  r.name:SetFont(FONT, 10, "OUTLINE")
+  setFont(r.name, 10, "OUTLINE")
   r.name:SetPoint("LEFT", 4, 0)
   r.name:SetPoint("RIGHT", -44, 0)
   r.name:SetJustifyH("LEFT")
   r.pct = r:CreateFontString(nil, "OVERLAY")
-  r.pct:SetFont(FONT, 10, "OUTLINE")
+  setFont(r.pct, 10, "OUTLINE")
   r.pct:SetPoint("RIGHT", -4, 0)
   rows[i] = r
   return r
