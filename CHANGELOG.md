@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Planned for `1.2.0`:
+
+### Added
+- Tank lead bar on nameplates: your threat as a % of the next player's (100% level, 200% safe), and the lead % replaces the 100% text while you hold the mob. Shown even when the game hides the exact value.
+- Loose enemy mark: a warning icon on enemies attacking a group member who is not a tank (needs a known tank in the group; nothing is marked when the game keeps the target secret).
+- Retail-style meter: "only in combat" mode with a fade-out, class icons, and Edit Mode support (drag it while Edit Mode is open).
+- Profiles: one per character, automatic switching for tanking and damage/healing, new/copy/reset/delete, and export/import as text. Importing never runs code; every value is checked.
+- First-run setup wizard (language, role, aggro sound, try it). `/aggro setup` reopens it.
+- `/aggro diag` prints what the client exposes (readable or secret threat values) for bug reports, with a copy box.
+- `/aggro profile NAME` switches profile.
+
+### Changed
+- Settings are stored per profile (SavedVariables v3). Existing settings move into the `Default` profile automatically.
+
 Planned for `1.1.0`:
 
 ### Added
