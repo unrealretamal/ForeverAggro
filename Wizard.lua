@@ -28,7 +28,9 @@ local function clampStep(step)
 end
 
 local function setFont(fs, size, flags)
-  if fs and fs.SetFont then fs:SetFont(FONT, size, flags) end
+  if not (fs and fs.SetFont) then return end
+  -- the core picks the right font for the chosen language's alphabet
+  if ns.SetFont then ns.SetFont(fs, size, flags) else fs:SetFont(FONT, size, flags) end
 end
 
 local function styleChoice(btn, selected)

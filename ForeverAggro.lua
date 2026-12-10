@@ -127,6 +127,9 @@ local function setFont(fs, size, flags)
   if fs:SetFont(font, size, flags) == false and font ~= FONT then fs:SetFont(FONT, size, flags) end
 end
 
+-- Other files register their FontStrings here so a language switch updates them too.
+function ns.SetFont(fs, size, flags) setFont(fs, size, flags) end
+
 local function refreshFonts()
   for fs, f in pairs(fontStrings) do setFont(fs, f[1], f[2]) end
 end
@@ -1018,7 +1021,7 @@ local dirty = true
 
 local function refreshAll()
   refreshTank()
-  buildMembers()
+  if DB.loose then buildMembers() end
   for unit in pairs(widgets) do updatePlate(unit) end
   updateTargetAlert()
   updateMeter()
@@ -1267,6 +1270,9 @@ function ns.IsFirstRun() return firstRun end
 -- the wizard flag belongs to the whole account, not to a profile
 function ns.IsWizardDone() return type(ForeverAggroDB) == "table" and ForeverAggroDB.wizardDone == true end
 function ns.MarkWizardDone() if type(ForeverAggroDB) == "table" then ForeverAggroDB.wizardDone = true end end
+
+-- Automatic role detection, for profiles bound after the role was first seen.
+function ns.TankDetected() return detected end
 
 -- Read-only snapshot for /aggro diag.
 function ns.DebugInfo()

@@ -95,8 +95,9 @@ local function registerProfilePopups()
     end
   end
 
-  local function onAcceptReset()
-    local ok, err = ns.Profiles.Reset()
+  -- data is the profile named in the confirmation, even if a role switch changed the active one since
+  local function onAcceptReset(_, data)
+    local ok, err = ns.Profiles.Reset(data)
     if ok == false or (not ok and err) then
       sayProfileError(err)
     else
@@ -491,7 +492,8 @@ local function registerPanel()
     end, nil)
     addButton("", L("OPT_PROFILE_RESET"), function()
       if StaticPopup_Show then
-        StaticPopup_Show("FOREVERAGGRO_PROFILE_RESET", ns.Profiles.Current())
+        local current = ns.Profiles.Current()
+      StaticPopup_Show("FOREVERAGGRO_PROFILE_RESET", current, nil, current)
       end
     end, nil)
     addButton("", L("OPT_PROFILE_DELETE"), function()

@@ -91,6 +91,8 @@ binder:SetScript("OnEvent", function()
   if type(root.chars[key]) ~= "table" then root.chars[key] = temp or { profile = DEFAULT } end
   repairRefs()
   S().activate(root.profiles[entry().profile])
+  -- the role may have been detected while the character was still unknown
+  if ns.TankDetected then ns.OnRoleChanged(ns.TankDetected()) end
 end)
 
 function Profiles.Current()
@@ -169,11 +171,13 @@ function Profiles.Delete(name)
   return true
 end
 
-function Profiles.Reset()
+-- Resets the named profile (default: the active one); only the active one is re-applied.
+function Profiles.Reset(name)
   if not root then return nil, "ERR_NOT_FOUND" end
-  local name = Profiles.Current()
-  root.profiles[name] = {}
-  S().activate(root.profiles[name])
+  local real = name == nil and Profiles.Current() or resolve(name)
+  if not real then return nil, "ERR_NOT_FOUND" end
+  root.profiles[real] = {}
+  if real == Profiles.Current() then S().activate(root.profiles[real]) end
   return true
 end
 
@@ -287,7 +291,7 @@ function Profiles.Import(text)
   end
 
   -- a free name: the exported one, or "Imported", with " 2", " 3"... when taken
-  local base = trim(((name or ""):gsub("[%c|]", ""))):sub(1, MAX_NAME - 3)
+  local base = trim(((name or ""):gsub("[%c|]", "")):sub(1, MAX_NAME - 3))
   if base == "" then base = "Imported" end
   local candidate, n = base, 1
   while resolve(candidate) do
@@ -295,7 +299,8 @@ function Profiles.Import(text)
     candidate = base .. " " .. n
   end
   root.profiles[candidate] = settings
-  Profiles.Use(candidate)
+  local used, err = Profiles.Use(candidate)
+  if not used then return nil, err end
   return candidate
 end
 
