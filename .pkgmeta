@@ -1,0 +1,14 @@
+package-as: ForeverAggro
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - tests
+  - docs
+  - .github
+  - README*
+  - .luacheckrc
+  - .gitattributes
+  - .gitignore
