@@ -402,9 +402,15 @@ function H.new(opts)
     return h
   end
 
+  -- like WoW: every frame that registered the event gets it, the core's driver first
   function h.fire(event, ...)
     local fn = h.driver._scripts.OnEvent
     fn(h.driver, event, ...)
+    for _, f in ipairs(h.frames) do
+      if f ~= h.driver and f._events[event] and f._scripts.OnEvent then
+        f._scripts.OnEvent(f, event, ...)
+      end
+    end
   end
 
   function h.advance(dt)

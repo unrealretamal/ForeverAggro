@@ -433,7 +433,7 @@ test("v11 meter: locking through ns.Set toggles the mouse", function()
 end)
 
 test("v11 slash: /aggro opciones opens the panel or explains it is missing", function()
-  local h = H.new().boot()
+  local h = H.new({ settingsApi = false }).boot()
   h.chat = {}
   h.slash("opciones")
   contains(h.chat, "no está disponible", "message")
