@@ -377,9 +377,10 @@ end
 local tankCache = false
 local rfName
 
-local function computeTank()
-  if DB.tank == "on" then return true end
-  if DB.tank == "off" then return false end
+-- Automatic detection only (stance, form, aura or group role), independent of the tank mode setting,
+-- so role-based profile switching cannot loop on a profile whose own tank mode says otherwise.
+local detected = false
+local function detectTank()
 
   if UnitGroupRolesAssigned then
     local ok, role = pcall(UnitGroupRolesAssigned, "player")
@@ -389,7 +390,7 @@ local function computeTank()
   local _, class = UnitClass("player")
   if class == "WARRIOR" or class == "DRUID" then
     local ok, form = pcall(GetShapeshiftFormID)
-    if not ok or issecret(form) then return tankCache end
+    if not ok or issecret(form) then return detected end
     if class == "WARRIOR" then return form == 18 end -- Defensive Stance
     return form == 5 or form == 8 -- Bear / Dire Bear
   end
@@ -406,14 +407,24 @@ local function computeTank()
       local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellName, rfName)
       if ok and not issecret(aura) then return aura ~= nil end
     end
-    return tankCache
+    return detected
   end
 
   return false
 end
 
 local function refreshTank()
-  tankCache = computeTank() and true or false
+  local now = detectTank() and true or false
+  local changed = now ~= detected
+  detected = now
+  if DB.tank == "on" then
+    tankCache = true
+  elseif DB.tank == "off" then
+    tankCache = false
+  else
+    tankCache = detected
+  end
+  if changed and ns.OnRoleChanged then ns.OnRoleChanged(detected) end
 end
 
 -- Solo without a pet you always hold aggro, so the display is noise unless asked for.
@@ -918,6 +929,16 @@ local function validPoint(p)
     and type(p[3]) == "number" and type(p[4]) == "number"
 end
 
+-- Fill defaults and repair values a hand-edited or older SavedVariables file may carry.
+local function prepareProfile(t)
+  fillDefaults(t, DEFAULTS)
+  for path in pairs(SCHEMA) do
+    local v = validate(path, getPath(t, path))
+    if v == nil then v = getPath(DEFAULTS, path) end
+    setPath(t, path, v)
+  end
+end
+
 local function placeMeter()
   if DB.meterPoint ~= nil and not validPoint(DB.meterPoint) then DB.meterPoint = nil end
   local p = DB.meterPoint or METER_DEFAULT
@@ -954,6 +975,27 @@ function ns.Set(path, value)
   return v
 end
 
+-- For Profiles.lua only: settings helpers and switching the active profile table.
+ns._settings = {
+  defaults = DEFAULTS,
+  validate = validate,
+  getPath = getPath,
+  setPath = setPath,
+  prepare = function(t) prepareProfile(t) end,
+  paths = function()
+    local out = {}
+    for path in pairs(SCHEMA) do out[#out + 1] = path end
+    table.sort(out)
+    return out
+  end,
+  activate = function(t)
+    DB = t
+    prepareProfile(DB)
+    placeMeter()
+    ns.Apply()
+  end,
+}
+
 function ns.ResetMeter()
   if not DB then return end
   DB.meterPoint = nil
@@ -981,16 +1023,11 @@ driver:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
     firstRun = type(ForeverAggroDB) ~= "table"
-    if type(ForeverAggroDB) ~= "table" then ForeverAggroDB = {} end
-    DB = ForeverAggroDB
-    fillDefaults(DB, DEFAULTS)
-    -- repair values a hand-edited or older SavedVariables file may carry
-    for path in pairs(SCHEMA) do
-      local v = validate(path, getPath(DB, path))
-      if v == nil then v = getPath(DEFAULTS, path) end
-      setPath(DB, path, v)
-    end
-    DB.dbVersion = 2
+    if firstRun then ForeverAggroDB = {} end
+    -- with Profiles.lua the settings live in the active profile; without it, at the root
+    DB = ns.Profiles and ns.Profiles.Init(ForeverAggroDB) or ForeverAggroDB
+    prepareProfile(DB)
+    ForeverAggroDB.dbVersion = ForeverAggroDB.dbVersion or 2
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
     ns.VERSION = (version and not version:find("@", 1, true)) and version or "dev"
     applyLocale()
@@ -1077,8 +1114,9 @@ end
 
 -- True when this session started without any saved settings (a new install).
 function ns.IsFirstRun() return firstRun end
-function ns.IsWizardDone() return DB ~= nil and DB.wizardDone == true end
-function ns.MarkWizardDone() if DB then DB.wizardDone = true end end
+-- the wizard flag belongs to the whole account, not to a profile
+function ns.IsWizardDone() return type(ForeverAggroDB) == "table" and ForeverAggroDB.wizardDone == true end
+function ns.MarkWizardDone() if type(ForeverAggroDB) == "table" then ForeverAggroDB.wizardDone = true end end
 
 -- Read-only snapshot for /aggro diag.
 function ns.DebugInfo()

@@ -6,7 +6,7 @@ test("review: the native % toggled in combat is applied when combat ends", funct
   h.W.lockdown = true
   h.fire("PLAYER_REGEN_DISABLED")
   h.slash("nativo")
-  eq(h.env.ForeverAggroDB.numeric, false, "setting saved")
+  eq(h.db().numeric, false, "setting saved")
   eq(h.W.cvars.threatShowNumeric, "1", "CVar untouched in combat")
   h.W.lockdown = false
   h.fire("PLAYER_REGEN_ENABLED")
@@ -16,10 +16,10 @@ end)
 test("review: a corrupt SavedVariables root or meter position does not break loading", function()
   local h = H.new().boot("garbage")
   eq(type(h.env.ForeverAggroDB), "table", "root replaced")
-  eq(h.env.ForeverAggroDB.plates, true, "defaults")
+  eq(h.db().plates, true, "defaults")
   for _, bad in ipairs({ 7, { "CENTER" }, { "NOWHERE", "CENTER", 1, 2 }, { "TOP", "TOP", "x", 0 } }) do
     local b = H.new().boot({ meterPoint = bad })
-    eq(b.env.ForeverAggroDB.meterPoint, nil, "bad meterPoint dropped")
+    eq(b.db().meterPoint, nil, "bad meterPoint dropped")
     eq((b.meter:GetPoint()), "CENTER", "default position")
   end
   local good = H.new().boot({ meterPoint = { "TOPLEFT", "TOPLEFT", 10, -20 } })
@@ -28,7 +28,7 @@ end)
 
 test("review: repair stores normalized values (integers floored, numeric strings converted)", function()
   local h = H.new().boot({ maxRows = 4.9, meterWidth = "300", plate = { height = "7" } })
-  local db = h.env.ForeverAggroDB
+  local db = h.db()
   eq(db.maxRows, 4, "floored")
   eq(db.meterWidth, 300, "string to number")
   eq(type(db.meterWidth), "number", "type")

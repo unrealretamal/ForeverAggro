@@ -99,7 +99,7 @@ test("integration: Listen buttons play the chosen sound even with sounds off; re
   h.meter:SetPoint("TOP", h.env.UIParent, "TOP", 0, 0)
   h.meter._scripts.OnDragStop(h.meter)
   buttons[1].data.callback()
-  eq(h.env.ForeverAggroDB.meterPoint, nil, "reset")
+  eq(h.db().meterPoint, nil, "reset")
 
   buttons[6].data.callback()
   h.tick()
@@ -125,7 +125,7 @@ test("integration: labels follow the language and the sound list includes Shared
   end
   ok(found, "lsm:Boop offered")
   s:SetValue("lsm:Boop")
-  eq(h.env.ForeverAggroDB.sounds.aggro, "lsm:Boop", "accepted")
+  eq(h.db().sounds.aggro, "lsm:Boop", "accepted")
 
   local en = panel({ locale = "enUS" })
   eq(en.settingsOfKind("header")[2].data.name, "Nameplates", "English headers")
