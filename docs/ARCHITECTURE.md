@@ -76,3 +76,94 @@ back to `raidwarning`.
 loads the addon files in `.toc` order with a shared `ns`. Secret values are proxies that raise on
 comparison, arithmetic, concatenation and indexing. Each spec gets `H`, `test`, the assertions and the
 fixtures from `tests/lib.lua` as globals. The harness defaults to the `esES` locale.
+
+## v1.2 contract
+
+Load order: `Locales/*` → `ForeverAggro.lua` → `Profiles.lua` → `Diag.lua` → `Wizard.lua` → `Options.lua`.
+Each file owns its own frames and events; files talk only through `ns`.
+
+### New settings (in every profile)
+
+| Path | Type | Default | Meaning |
+|---|---|---|---|
+| `lead` | bool | true | tank lead bar on nameplates |
+| `loose` | bool | true | mark enemies attacking a non-tank group member |
+| `meterShow` | `"always"`/`"combat"` | `"always"` | `combat`: the meter only shows in combat and fades out after it |
+| `classIcons` | bool | true | class icons in meter rows |
+
+### New core API (ForeverAggro.lua)
+
+| Name | Description |
+|---|---|
+| `ns.RegisterSlash(words, fn)` | add `/aggro <word> <rest>` subcommands from another file; `fn(rest)` |
+| `ns.IsFirstRun()` | true when no SavedVariables existed at ADDON_LOADED (a new install) |
+| `ns.IsWizardDone()`, `ns.MarkWizardDone()` | wizard flag |
+| `ns.DebugInfo()` | `{ plates, tank, inCombat, locale, testMode }` snapshot for diagnostics |
+
+### Tank lead (core)
+`UnitThreatPercentageOfLead("player", plate)` is what Blizzard's own numeric threat shows while you
+tank: your threat as a % of the next player's (100 = level, 200 = double; 0 = nobody else). It may be
+secret: display only.
+
+### Loose enemies (core)
+An enemy is loose when `<plate>target` is a group member who is not a tank. Tanks: the player while
+tank mode/detection says so, units with `UnitGroupRolesAssigned == "TANK"`, or
+`GetPartyAssignment("MAINTANK", unit)`. If no tank is known in the group, nothing is marked. Any secret
+`UnitIsUnit`/role answer means "unknown": no mark.
+
+### Profiles (Profiles.lua)
+
+SavedVariables v3:
+
+```lua
+ForeverAggroDB = {
+  dbVersion = 3,
+  profiles = { Default = { ...settings... }, ["My tank"] = { ... } },
+  chars = { ["Name-Realm"] = { profile = "Default", tank = nil, dps = nil } },
+  wizardDone = true,
+}
+```
+
+A v2 save (flat settings at the root) becomes `profiles.Default`. `ns.Get`/`ns.Set` read and write the
+active profile.
+
+| Name | Description |
+|---|---|
+| `ns.Profiles.Current()` | active profile name |
+| `ns.Profiles.List()` | sorted names, `"Default"` first |
+| `ns.Profiles.Use(name)` | switch this character; returns `true` or `nil, errKey` |
+| `ns.Profiles.Create(name, copyActive)` | create (empty = defaults, or a copy of the active one) and switch to it |
+| `ns.Profiles.Delete(name)` | delete; the active profile and role references fall back to Default |
+| `ns.Profiles.Reset()` | active profile back to defaults |
+| `ns.Profiles.GetRoleProfile(role)`, `SetRoleProfile(role, name or nil)` | `role` = `"tank"`/`"dps"`; switch automatically when the role changes |
+| `ns.Profiles.Export()` | text of the active profile, `FAGGRO1;...` |
+| `ns.Profiles.Import(text)` | new profile from text, switches to it; returns its name or `nil, errKey` |
+
+Error keys are `ns.L` keys: `ERR_NAME_EMPTY`, `ERR_NAME_EXISTS`, `ERR_DEFAULT`, `ERR_NOT_FOUND`,
+`ERR_BAD_STRING`, `ERR_CORRUPT`. Show them with `string.format(L.MSG_PROFILE_ERROR, L[err])`.
+Import never executes the text: it is parsed field by field and every value goes through the settings
+schema.
+
+### Diagnostics (Diag.lua)
+`/aggro diag` (`diagnostico`): client build, interface, locale, instance, combat, group, role, whether
+`issecretvalue` exists, and for the target plus up to 5 enemy nameplates the type of each threat value
+(`secret`/`none`/number). It never compares or prints a secret, only its type. The lines also go into a
+copy popup.
+
+### Wizard (Wizard.lua)
+Shown once at login for new installs (`ns.IsFirstRun()` and not `ns.IsWizardDone()`), after combat if
+needed. `/aggro setup` (`asistente`) reopens it. Steps: language → role → aggro sound (with Listen) →
+done (Try it / Finish). Every choice goes through `ns.Set`.
+
+### Options (Options.lua)
+Adds `lead`, `loose`, `meterShow`, `classIcons`, and a Profiles section (active profile, new, copy,
+reset, delete, role profiles, export and import popups).
+
+### Test harness additions
+`UnitThreatPercentageOfLead` (`h.setThreat(u, mob, status, scaled, tanking, lead, raw)`), per-unit
+`UnitGroupRolesAssigned` (`W.units[u].role`), `GetPartyAssignment` (`W.units[u].mainTank`),
+`UnitIsUnit` (same `W.units` table; `W.secretUnitIsUnit`), `EventRegistry` and `h.editMode(on)`,
+`CLASS_ICON_TCOORDS`, `StaticPopupDialogs`/`StaticPopup_Show` with `h.popups`, `h.popupAccept(name, text)`
+and `h.popupCancel(name)`, `GetBuildInfo`, `IsInInstance` (`W.instance`), `GetRealmName`/`UnitFullName`
+(`W.realm`), Button `Click`, and EditBox methods. A spec can add missing widget methods locally with
+`H.M.Method = H.M.Method or function() end`; do not edit tests/harness.lua from a feature branch.

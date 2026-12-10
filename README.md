@@ -12,6 +12,11 @@ ForeverAggro is a free World of Warcraft addon for **WoW Forever** (`## Interfac
 - **Target threat meter**: Displays threat for every party/raid member and pet on your current hostile target, with configurable row limit, scale, width, and drag-and-drop positioning.
 - **Centre-screen alerts and sounds**: On-screen alerts when approaching or pulling aggro (DPS) or slipping/losing aggro (Tank). Configurable master sound switch, audio channel (`Master`/`SFX`/`Dialog`), per-alert sound selection (including `"None"` to mute individual alerts), built-in Blizzard sounds, optional `LibSharedMedia-3.0` sounds, and the bundled `"uwu onii-chan"` sound (`Media/uwu.ogg`).
 - **Native options panel & slash commands**: Integrates with Blizzard's Settings API alongside `/aggro` and `/faggro` chat commands.
+- **Tank lead (1.2.0+)**: A thin second bar with your threat as a % of the next player's, the way Blizzard's own numeric threat shows it while you tank.
+- **Loose enemies (1.2.0+)**: A warning icon on enemies attacking a group member who is not a tank.
+- **Retail-style meter (1.2.0+)**: Optional "only in combat" mode with fade-out, class icons, and Edit Mode support.
+- **Profiles (1.2.0+)**: Per character, automatic for tanking and damage/healing, with text export and import.
+- **Setup wizard and diagnostics (1.2.0+)**: A first-run wizard, and `/aggro diag` for bug reports.
 - **11 client languages**: Automatic client locale detection with manual override and English fallback.
 - **Secret-value safe**: Built for WoW Forever's Midnight addon rules so restricted threat values are still displayed instead of breaking the UI.
 
@@ -62,6 +67,9 @@ Both `/aggro` and `/faggro` are accepted. Subcommands work in English and Spanis
 | `rows N` | `filas N` | Set maximum rows shown on the target meter (`1`–`25`, default `6`). |
 | `test` | `prueba` | Toggle 15-second test mode (fake meter rows and a forced alert). |
 | `reset` | `reset` | Reset the target meter to its default position. |
+| `diag` | `diag` / `diagnostico` | Print what the game exposes (readable or secret threat values) and open a copy box, for bug reports. |
+| `setup` / `wizard` | `asistente` | Open the first-run setup wizard. |
+| `profile [NAME]` | `perfil [NOMBRE]` | Show the profiles or switch to one. |
 
 Bar position, offsets, thickness, % position and size, meter scale and width, language and the sound of each alert are set in the options panel.
 

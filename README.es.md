@@ -12,6 +12,11 @@ ForeverAggro es un addon gratuito de World of Warcraft para **WoW Forever** (`##
 - **Medidor del objetivo**: Muestra la amenaza de todo el grupo o banda y sus mascotas sobre tu objetivo hostil actual, con límite de filas, escala, ancho y posición arrastrable.
 - **Avisos en pantalla y sonidos**: Texto grande en el centro de la pantalla al acercarte o pillar aggro (DPS) o al empezar a perderlo / perderlo (tanque). Incluye interruptor general de sonido, canal de audio (`General`/`Efectos`/`Diálogo`), selección de sonido por cada aviso (incluido «Ninguno» para silenciar avisos concretos), sonidos nativos del juego, compatibilidad opcional con `LibSharedMedia-3.0` y el sonido incluido «uwu onii-chan» (`Media/uwu.ogg`).
 - **Panel de opciones nativo y comandos**: Integración con la API de Ajustes de Blizzard y comandos `/aggro` y `/faggro`.
+- **Ventaja del tanque (1.2.0+)**: Una segunda barra fina con tu amenaza como % de la del siguiente jugador, igual que el número de amenaza del propio juego cuando tanqueas.
+- **Enemigos sueltos (1.2.0+)**: Un icono de aviso en los enemigos que pegan a alguien del grupo que no es tanque.
+- **Medidor estilo retail (1.2.0+)**: Modo opcional «solo en combate» con desvanecido, iconos de clase y compatibilidad con el modo Edición.
+- **Perfiles (1.2.0+)**: Por personaje, automáticos al tanquear o hacer daño/curar, y exportables e importables como texto.
+- **Asistente y diagnóstico (1.2.0+)**: Asistente al instalarlo por primera vez y `/aggro diag` para informar de fallos.
 - **11 idiomas**: Detección automática según el idioma del cliente, selector manual y respaldo en inglés.
 - **Seguro frente a valores secretos**: Diseñado para las reglas de addons de Midnight en WoW Forever, evitando errores cuando el juego oculta valores de amenaza.
 
@@ -62,6 +67,9 @@ Acepta tanto `/aggro` como `/faggro`, con subcomandos en español e inglés:
 | `filas N` | `rows N` | Ajusta el máximo de filas del medidor (`1`–`25`, por defecto `6`). |
 | `prueba` | `test` | Activa o detiene el modo prueba de 15 s (filas ficticias y aviso forzado). |
 | `reset` | `reset` | Restablece la posición del medidor a su ubicación por defecto. |
+| `diag` / `diagnostico` | `diag` | Muestra qué datos da el juego (legibles o secretos) y abre un cuadro para copiarlos en un informe de fallo. |
+| `asistente` | `setup` / `wizard` | Abre el asistente de configuración inicial. |
+| `perfil [NOMBRE]` | `profile [NAME]` | Muestra los perfiles o cambia a uno. |
 
 La posición, desplazamiento y grosor de la barra, la posición y el tamaño del %, la escala y el ancho del medidor, el idioma y el sonido de cada aviso se ajustan en el panel de opciones.
 
