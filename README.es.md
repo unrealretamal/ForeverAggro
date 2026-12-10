@@ -47,20 +47,24 @@ Acepta tanto `/aggro` como `/faggro`, con subcomandos en español e inglés:
 | Español | Inglés | Efecto |
 |---|---|---|
 | *(sin argumentos)* / `ayuda` | *(sin argumentos)* / `help` | Muestra versión, rol actual, ajustes y lista de comandos. |
-| `opciones` | `options` | Abre el panel nativo de opciones (1.1.0+). |
+| `opciones` | `options` / `config` | Abre el panel de opciones (también desde el menú de addons del minimapa). |
 | `mover` | `move` / `lock` / `unlock` | Bloquea o desbloquea el medidor para arrastrarlo con el ratón. |
 | `tanque auto\|on\|off` | `tank auto\|on\|off` | Cambia el modo de detección de tanque (`auto`, `on` u `off`). |
 | `placas` | `plates` | Activa o desactiva las barras y bordes en placas enemigas. |
 | `medidor` | `meter` | Activa o desactiva la ventana del medidor del objetivo. |
 | `aviso` | `alert` | Activa o desactiva los avisos de texto en pantalla. |
-| `sonido` | `sound` | Activa o desactiva el interruptor general de sonidos de aviso. |
+| `sonido` | `sound` | Interruptor general de los sonidos de aviso. Los avisos de texto siguen saliendo. |
 | `solo` | `solo` | Activa o desactiva el addon en solitario sin mascota. |
-| `nativo` | `native` *(1.0: `numeric`)* | Activa o desactiva el porcentaje nativo de Blizzard (`threatShowNumeric`). |
+| `nativo` | `native` / `numeric` | Activa o desactiva el porcentaje nativo de Blizzard (`threatShowNumeric`). |
+| `cero` | `zero` | Activa o desactiva la barra gris al 0% en enemigos sin amenaza durante el combate. |
+| `degradado` | `gradient` | Activa o desactiva el color de la barra de verde a rojo según el %. |
+| `borde` | `border` | Activa o desactiva el borde de color alrededor de la vida. |
 | `filas N` | `rows N` | Ajusta el máximo de filas del medidor (`1`–`25`, por defecto `6`). |
 | `prueba` | `test` | Activa o detiene el modo prueba de 15 s (filas ficticias y aviso forzado). |
 | `reset` | `reset` | Restablece la posición del medidor a su ubicación por defecto. |
 
-> **Nota (v1.0.0 frente a v1.1.0):** En la base v1.0 de `ForeverAggro.lua`, el comando en inglés es `numeric` (`native` figura en los textos de idioma de v1.1) y `opciones`/`options` se activa cuando esté integrado el panel de `Options.lua` de v1.1.
+La posición, desplazamiento y grosor de la barra, la posición y el tamaño del %, la escala y el ancho del medidor, el idioma y el sonido de cada aviso se ajustan en el panel de opciones.
+
 
 ## Leyenda de colores
 

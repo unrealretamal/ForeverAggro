@@ -47,20 +47,23 @@ Both `/aggro` and `/faggro` are accepted. Subcommands work in English and Spanis
 | English | Spanish | Effect |
 |---|---|---|
 | *(none)* / `help` | *(none)* / `ayuda` | Print current version, detected role, settings, and command list. |
-| `options` | `opciones` | Open the native Settings options panel (1.1.0+). |
+| `options` / `config` | `opciones` | Open the options panel (also from the AddOns menu on the minimap). |
 | `move` / `lock` / `unlock` | `mover` | Unlock or lock the target threat meter for dragging. |
 | `tank auto\|on\|off` | `tanque auto\|on\|off` | Set tank role detection mode (`auto`, `on`, or `off`). |
 | `plates` | `placas` | Toggle threat bars and borders on enemy nameplates. |
 | `meter` | `medidor` | Toggle the target threat meter window. |
 | `alert` | `aviso` | Toggle centre-screen text alerts. |
-| `sound` | `sonido` | Toggle the master switch for alert sounds. |
+| `sound` | `sonido` | Toggle the master switch for alert sounds. Text alerts keep showing. |
 | `solo` | `solo` | Toggle threat display when solo without a pet. |
-| `native` *(1.0: `numeric`)* | `nativo` | Toggle Blizzard's native target threat percentage (`threatShowNumeric`). |
+| `native` / `numeric` | `nativo` | Toggle Blizzard's native target threat percentage (`threatShowNumeric`). |
+| `zero` | `cero` | Toggle the grey 0% bar on enemies without threat while in combat. |
+| `gradient` | `degradado` | Toggle the green-to-red bar colour by threat %. |
+| `border` | `borde` | Toggle the coloured border around the health bar. |
 | `rows N` | `filas N` | Set maximum rows shown on the target meter (`1`–`25`, default `6`). |
 | `test` | `prueba` | Toggle 15-second test mode (fake meter rows and a forced alert). |
 | `reset` | `reset` | Reset the target meter to its default position. |
 
-> **Note (v1.0.0 vs v1.1.0):** In the current v1.0 `ForeverAggro.lua` baseline, the English toggle keyword is `numeric` (`native` is listed in the v1.1 locale strings) and `options` activates once the v1.1 `Options.lua` panel is wired in.
+Bar position, offsets, thickness, % position and size, meter scale and width, language and the sound of each alert are set in the options panel.
 
 ## Colour legend
 
