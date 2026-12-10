@@ -90,6 +90,8 @@ function M:SetFrameLevel(l) self._level = l end
 function M:GetFrameLevel() return self._level end
 function M:SetFrameStrata(s) self._strata = s end
 function M:SetAlpha(a) self._alpha = a end
+function M:SetScale(s) self._scale = s end
+function M:GetScale() return self._scale or 1 end
 function M:GetAlpha() return self._alpha end
 function M:SetClampedToScreen() end
 function M:SetMovable(v) self._movable = v end
@@ -124,7 +126,11 @@ function M:SetColorTexture(r, g, b, a) self._color = { r, g, b, a } end
 function M:SetVertexColor(r, g, b, a) self._vertex = { r, g, b, a or 1 } end
 
 -- FontString
-function M:SetFont(font, size, flags) self._font = { font, size, flags } end
+function M:SetFont(font, size, flags)
+  if self._harness.W.missingFonts and self._harness.W.missingFonts[font] then self._font = nil; return false end
+  self._font = { font, size, flags }
+  return true
+end
 function M:GetFont() return unpack(self._font or {}) end
 function M:SetJustifyH() end
 function M:SetText(t)
@@ -192,7 +198,7 @@ function H.new(opts)
     form = nil, role = "NONE", auras = {}, cvars = {},
     lockdown = false, threatError = false, unknownEvents = {},
     locale = opts.locale or "esES",
-    missingFiles = {}, libs = {}, version = "1.1.0",
+    missingFiles = {}, mutedKits = {}, libs = {}, version = "1.1.0",
   }
   h.W = W
   local env = {}
@@ -214,7 +220,12 @@ function H.new(opts)
   env.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) table.insert(h.chat, msg) end }
   env.SlashCmdList = {}
   env.SOUNDKIT = { RAID_WARNING = 8959, READY_CHECK = 8960, ALARM_CLOCK_WARNING_3 = 12889, UI_RAID_BOSS_WHISPER_WARNING = 11274 }
-  env.PlaySound = function(id, channel) table.insert(h.sounds, { id, channel }) end
+  -- like the client: true when the sound will play, false when it cannot (W.mutedKits)
+  env.PlaySound = function(id, channel)
+    if W.mutedKits[id] then return false end
+    table.insert(h.sounds, { id, channel })
+    return true, #h.sounds
+  end
   env.GetTime = function() return W.time end
   env.C_Timer = {
     After = function(sec, fn) table.insert(h.timers, { at = W.time + sec, fn = fn }) end,
@@ -323,6 +334,10 @@ function H.new(opts)
     local x = unit(u)
     return x and x.isPlayer or false
   end
+  env.UnitIsDead = function(u)
+    local x = unit(u)
+    return x and x.dead or false
+  end
   env.UnitCanAttack = function(_, b)
     local x = unit(b)
     if x and H.issecret(x.hostile) then return x.hostile end
@@ -396,9 +411,15 @@ function H.new(opts)
     return h
   end
 
+  -- like WoW: every frame that registered the event gets it, the core's driver first
   function h.fire(event, ...)
     local fn = h.driver._scripts.OnEvent
     fn(h.driver, event, ...)
+    for _, f in ipairs(h.frames) do
+      if f ~= h.driver and f._events[event] and f._scripts.OnEvent then
+        f._scripts.OnEvent(f, event, ...)
+      end
+    end
   end
 
   function h.advance(dt)

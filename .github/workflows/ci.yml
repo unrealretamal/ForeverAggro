@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1 and luacheck
+        run: |
+          sudo apt-get update
+          if ! sudo apt-get install -y lua5.1 lua-check; then
+            sudo apt-get install -y lua5.1 luarocks
+            sudo luarocks install luacheck
+          fi
+
+      - name: Run unit tests
+        run: lua5.1 tests/run.lua
+
+      - name: Check Lua 5.1 syntax
+        run: find . -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+
+      - name: Lint with luacheck
+        run: luacheck .

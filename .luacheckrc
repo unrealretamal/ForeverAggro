@@ -1,0 +1,61 @@
+std = "lua51"
+max_line_length = false
+
+exclude_files = {
+  "tests/",
+  "tests/**",
+}
+
+read_globals = {
+  "BackdropTemplateMixin",
+  "C_AddOns",
+  "C_CVar",
+  "C_NamePlate",
+  "C_Spell",
+  "C_Timer",
+  "C_UnitAuras",
+  "CreateFrame",
+  "CreateSettingsButtonInitializer",
+  "CreateSettingsListSectionHeaderInitializer",
+  "CUSTOM_CLASS_COLORS",
+  "DEFAULT_CHAT_FRAME",
+  "GetLocale",
+  "GetNumGroupMembers",
+  "GetNumSubgroupMembers",
+  "GetShapeshiftFormID",
+  "GetSpellInfo",
+  "GetThreatStatusColor",
+  "GetTime",
+  "InCombatLockdown",
+  "IsInGroup",
+  "IsInRaid",
+  "issecretvalue",
+  "LibStub",
+  "MinimalSliderWithSteppersMixin",
+  "PlaySound",
+  "PlaySoundFile",
+  "RAID_CLASS_COLORS",
+  "SetCVar",
+  "Settings",
+  "SettingsPanel",
+  "SOUNDKIT",
+  "STANDARD_TEXT_FONT",
+  "UIParent",
+  "UnitCanAttack",
+  "UnitClass",
+  "UnitDetailedThreatSituation",
+  "UnitExists",
+  "UnitGroupRolesAssigned",
+  "UnitIsDead",
+  "UnitIsPlayer",
+  "UnitName",
+  "UnitThreatSituation",
+}
+
+globals = {
+  "ForeverAggroDB",
+  "SLASH_FOREVERAGGRO1",
+  "SLASH_FOREVERAGGRO2",
+  "SlashCmdList",
+  "ForeverAggro_OnAddonCompartmentClick",
+}
